@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: placeiq-backend
+    runtime: go
+    buildCommand: go build -o api .
+    startCommand: ./api
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # set manually in Render dashboard
+      - key: JWT_SECRET
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ENVIRONMENT
+        value: production
+      - key: PORT
+        value: "8000"

@@ -1,0 +1,26 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Go
+placeiq-backend/bin/
+placeiq-backend/vendor/
+placeiq-backend/api
+
+# Node
+placeiq-frontend/node_modules/
+placeiq-frontend/dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
