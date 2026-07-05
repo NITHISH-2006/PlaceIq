@@ -8,8 +8,9 @@ placeiq-backend/bin/
 placeiq-backend/vendor/
 placeiq-backend/api
 
-# Node
-placeiq-frontend/node_modules/
+# Node — ignore all node_modules anywhere
+node_modules/
+**/node_modules/
 placeiq-frontend/dist/
 
 # IDE

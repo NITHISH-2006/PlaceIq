@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"placeiq-backend/models"
 )
@@ -15,10 +16,8 @@ func ListCompaniesHandler(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		search := r.URL.Query().Get("search")
 
-		var (
-			rows interface{ Next() bool; Scan(...interface{}) error; Err() error }
-			err  error
-		)
+		var rows pgx.Rows
+		var err error
 
 		if search != "" {
 			rows, err = db.Query(r.Context(), `
@@ -45,7 +44,7 @@ func ListCompaniesHandler(db *pgxpool.Pool) http.HandlerFunc {
 			writeError(w, "failed to query companies", http.StatusInternalServerError)
 			return
 		}
-		defer rows.(interface{ Close() }).Close()
+		defer rows.Close()
 
 		companies := make([]models.Company, 0)
 		for rows.Next() {
@@ -92,12 +91,10 @@ func GetCompanyHandler(db *pgxpool.Pool) http.HandlerFunc {
 }
 
 // GetCompanyHistoryHandler handles GET /api/companies/{id}/history
-// Returns placement stats, salary distribution, and top questions for a company.
 func GetCompanyHistoryHandler(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
 
-		// ── Fetch the company ──────────────────────────────────────────────
 		var c models.Company
 		err := db.QueryRow(r.Context(), `
 			SELECT id, name, COALESCE(type,''), COALESCE(location,''),
@@ -111,18 +108,18 @@ func GetCompanyHistoryHandler(db *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 
-		// ── Placement stats ────────────────────────────────────────────────
+		// Placement stats
 		var stats models.PlacementStats
 		db.QueryRow(r.Context(), `
 			SELECT
 				COUNT(*),
-				ROUND(
+				COALESCE(ROUND(
 					CAST(COUNT(CASE WHEN result = 'offered' THEN 1 END) AS NUMERIC)
 					/ NULLIF(COUNT(*), 0) * 100, 2
-				),
-				ROUND(COALESCE(AVG(salary_lpa),0)::NUMERIC, 2),
-				ROUND(COALESCE(AVG(cgpa_student),0)::NUMERIC, 2),
-				ROUND(COALESCE(AVG(num_rounds),0)::NUMERIC, 0)
+				), 0),
+				COALESCE(ROUND(AVG(salary_lpa)::NUMERIC, 2), 0),
+				COALESCE(ROUND(AVG(cgpa_student)::NUMERIC, 2), 0),
+				COALESCE(ROUND(AVG(num_rounds)::NUMERIC, 0), 0)
 			FROM placement_reports
 			WHERE company_id = $1
 		`, id).Scan(
@@ -130,7 +127,7 @@ func GetCompanyHistoryHandler(db *pgxpool.Pool) http.HandlerFunc {
 			&stats.AvgSalary, &stats.AvgCGPACutoff, &stats.NumRounds,
 		)
 
-		// ── Salary distribution ────────────────────────────────────────────
+		// Salary distribution
 		var dist models.SalaryDistribution
 		db.QueryRow(r.Context(), `
 			SELECT
@@ -142,18 +139,17 @@ func GetCompanyHistoryHandler(db *pgxpool.Pool) http.HandlerFunc {
 			WHERE company_id = $1 AND salary_lpa > 0
 		`, id).Scan(&dist.Min, &dist.Max, &dist.Median, &dist.Mean)
 
-		// ── Top questions ──────────────────────────────────────────────────
-		qRows, err := db.Query(r.Context(), `
+		// Top questions
+		questions := make([]models.Question, 0)
+		qRows, qErr := db.Query(r.Context(), `
 			SELECT id, company_id, COALESCE(round_type,''), COALESCE(topic,''),
-			       COALESCE(difficulty,1), question_text, upvotes
+			       COALESCE(difficulty,1), COALESCE(question_text,''), upvotes
 			FROM questions
 			WHERE company_id = $1
 			ORDER BY upvotes DESC, difficulty DESC
 			LIMIT 10
 		`, id)
-
-		questions := make([]models.Question, 0)
-		if err == nil {
+		if qErr == nil {
 			defer qRows.Close()
 			for qRows.Next() {
 				var q models.Question
@@ -163,14 +159,12 @@ func GetCompanyHistoryHandler(db *pgxpool.Pool) http.HandlerFunc {
 			}
 		}
 
-		history := models.CompanyHistory{
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(models.CompanyHistory{
 			Company:            c,
 			PlacementStats:     stats,
 			CommonQuestions:    questions,
 			SalaryDistribution: dist,
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(history)
+		})
 	}
 }

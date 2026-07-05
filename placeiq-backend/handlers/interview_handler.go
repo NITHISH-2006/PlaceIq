@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -182,11 +183,14 @@ func callGroqAPI(systemPrompt, userMessage string) (string, error) {
 	// Navigate: choices[0].message.content
 	choices, ok := result["choices"].([]interface{})
 	if !ok || len(choices) == 0 {
-		return "", nil
+		return "", fmt.Errorf("no choices in Groq response: %s", string(respBody))
 	}
 	choice, _ := choices[0].(map[string]interface{})
 	message, _ := choice["message"].(map[string]interface{})
 	content, _ := message["content"].(string)
+	if content == "" {
+		return "", fmt.Errorf("empty content in Groq response")
+	}
 	return content, nil
 }
 

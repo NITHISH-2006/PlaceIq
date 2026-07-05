@@ -8,6 +8,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -183,13 +185,26 @@ func callGeminiAPI(prompt string) (string, error) {
 
 	candidates, ok := result["candidates"].([]interface{})
 	if !ok || len(candidates) == 0 {
-		return "", fmt.Errorf("no candidates in Gemini response")
+		return "", fmt.Errorf("no candidates in Gemini response: %s", string(respBody))
 	}
 	candidate := candidates[0].(map[string]interface{})
 	content := candidate["content"].(map[string]interface{})
 	parts := content["parts"].([]interface{})
 	text := parts[0].(map[string]interface{})["text"].(string)
+
+	// Strip markdown code fences Gemini sometimes wraps JSON in (```json ... ```)
+	text = stripCodeFences(text)
 	return text, nil
+}
+
+// stripCodeFences removes markdown code fences from Gemini output.
+var reFence = regexp.MustCompile("(?s)```(?:json)?\\s*(.*?)\\s*```")
+
+func stripCodeFences(s string) string {
+	if m := reFence.FindStringSubmatch(s); len(m) > 1 {
+		return strings.TrimSpace(m[1])
+	}
+	return strings.TrimSpace(s)
 }
 
 // buildPrepPlanPrompt constructs the Gemini prompt for prep plan generation.

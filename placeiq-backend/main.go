@@ -36,7 +36,7 @@ func main() {
 	defer pool.Close()
 
 	// Verify connectivity
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := pool.Ping(ctx); err != nil {
 		log.Fatalf("❌ Database ping failed: %v", err)
